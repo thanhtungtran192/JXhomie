@@ -60,14 +60,9 @@ import {getAI,getGenerativeModel,GoogleAIBackend} from "https://www.gstatic.com/
 // BƯỚC QUAN TRỌNG: dán firebaseConfig của bạn vào đây
 const firebaseConfig = {
   apiKey: "AIzaSyCG1d7RZC6sol9WI-IJHPABjWw7-YvaOfI",
-
   authDomain: "crew-layover.firebaseapp.com",
-
-  projectId: "crew-layover",
-
-  appId: "1:668581525225:web:a1d9dc4b870f89f0ade278"
-
-
+  projectId: "crew-layover",
+  appId: "1:668581525225:web:a1d9dc4b870f89f0ade278"
 };
 
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
