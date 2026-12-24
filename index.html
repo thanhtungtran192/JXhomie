@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Crew Layover</title>
+<title>Hey yo, where is all my homie?</title>
 <style>
 :root{--bg:#f7f6f3;--fg:#1d2430;--mut:#6b7280;--card:#fff;--bd:#e3e1dc;--acc:#8a5a3c}
 @media(prefers-color-scheme:dark){:root{--bg:#15181d;--fg:#eceae6;--mut:#9aa1ac;--card:#1f242b;--bd:#323943;--acc:#d29a75}}
@@ -19,11 +19,17 @@ button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd);fon
 .chip{border:1px solid var(--bd);border-radius:99px;padding:3px 10px;font-size:14px}
 .chip.me{border-color:var(--acc);color:var(--acc)}
 .msg{font-size:14px;color:var(--mut);margin:8px 0}
+.wob{display:inline-block;animation:wob 1.2s ease-in-out infinite}
+@keyframes wob{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(12deg)}}
+.conf{position:fixed;top:-30px;font-size:24px;pointer-events:none;animation:fall 2.5s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.wob{animation:none}.conf{display:none}}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<h1>✈️ where is my homie </h1>
+<h1><span class="wob">🎉</span> Hey yo, where is all my homie? <span class="wob">🕺🛫</span></h1>
+<p class="msg">🥳 Xem ai đang nghỉ ở đâu rồi rủ nhau đi chơi, đi ăn thôi! 🍜🍻</p>
 
 <div id="login" class="card">
   <p class="msg" id="le">Đang kết nối…</p>
@@ -59,10 +65,10 @@ import {getAI,getGenerativeModel,GoogleAIBackend} from "https://www.gstatic.com/
 
 // BƯỚC QUAN TRỌNG: dán firebaseConfig của bạn vào đây
 const firebaseConfig = {
-apiKey: "AIzaSyCG1d7RZC6sol9WI-IJHPABjWw7-YvaOfI",
-authDomain: "crew-layover.firebaseapp.com",
-projectId: "crew-layover",
-appId: "1:668581525225:web:a1d9dc4b870f89f0ade278"
+  apiKey: "DÁN_VÀO_ĐÂY",
+  authDomain: "DÁN_VÀO_ĐÂY",
+  projectId: "DÁN_VÀO_ĐÂY",
+  appId: "DÁN_VÀO_ĐÂY"
 };
 
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
@@ -165,17 +171,31 @@ $("#img").onchange = async e => {
   } catch (err) { msg("Không đọc được ảnh: " + (err.code || "") + " – " + String(err.message || "").slice(0, 400)); }
 };
 
+function party() {
+  const em = ["🎉", "🥳", "✈️", "🍻", "🕺", "🎊"];
+  for (let i = 0; i < 30; i++) {
+    const c = el("span", "conf", em[i % em.length]);
+    c.style.left = (Math.random() * 95) + "vw"; c.style.animationDelay = (Math.random() * 0.8) + "s";
+    document.body.append(c); setTimeout(() => c.remove(), 3600);
+  }
+}
+const say = t => { msg(t); alert(t); };
 $("#save").onclick = async () => {
-  msg("Đang đăng…");
-  if (!me) return msg("Chưa kết nối xong, đợi vài giây rồi thử lại.");
+  const btn = $("#save");
   const name = $("#nm").value.trim(), base = ($("#bs").value.trim() || "HAN").toUpperCase();
   const first = $("#from").value, last = $("#to").value;
-  if (!name || !first || !last) return msg("Nhập tên và khoảng ngày của lịch.");
+  if (!me) return say("Chưa kết nối xong, đợi vài giây rồi thử lại.");
+  if (!name || !first || !last) return say("Hãy nhập Tên tiếng Anh và chọn cả hai ngày (Lịch bắt đầu từ ngày, Đến ngày) trước khi đăng.");
   const entries = parse($("#tx").value, first);
+  if (!entries.length) return say("Chưa đọc được chuyến bay nào. Mỗi dòng cần dạng: 28/12 LAX (ngày/tháng, cách một dấu cách, rồi mã sân bay 3 chữ).");
+  btn.disabled = true; btn.textContent = "Đang đăng…"; msg("Đang đăng…");
   try {
     await Promise.race([setDoc(doc(db, "schedules", me.uid), {name, base, first, last, entries, updated: Date.now()}), new Promise((_, no) => setTimeout(() => no({code: "timeout"}), 10000))]);
-    msg("Đã đăng " + entries.length + " chuyến bay.");
-  } catch (e) { msg(e.code === "timeout" ? "Quá 10 giây không có phản hồi từ cơ sở dữ liệu. Kiểm tra mạng, và Firestore Database đã được tạo chưa." : "Không đăng được: " + (e.code || e.message)); }
+    msg("Đã đăng " + entries.length + " chuyến bay."); btn.textContent = "✅ Đã đăng!"; party();
+  } catch (e) {
+    btn.textContent = "Đăng lịch";
+    say(e.code === "timeout" ? "Quá 10 giây không có phản hồi từ cơ sở dữ liệu. Kiểm tra mạng, và Firestore Database đã được tạo chưa." : "Không đăng được: " + (e.code || e.message));
+  } finally { btn.disabled = false; setTimeout(() => { btn.textContent = "Đăng lịch"; }, 2500); }
 };
 $("#del").onclick = async () => {
   if (!confirm("Xóa lịch đã đăng của bạn?")) return;
