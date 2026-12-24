@@ -41,6 +41,8 @@ button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd);fon
     <label for="bs">Base (mã sân bay)</label><input id="bs" maxlength="3" value="HAN">
     <label for="from">Lịch bắt đầu từ ngày</label><input type="date" id="from">
     <label for="to">Đến ngày</label><input type="date" id="to">
+    <label for="img">Chụp màn hình lịch bay để AI tự điền (không bắt buộc)</label>
+    <input type="file" id="img" accept="image/png,image/jpeg">
     <label for="tx">Mỗi dòng một chuyến: ngày/tháng và sân bay đến</label>
     <textarea id="tx" rows="6" placeholder="08/12 TPE&#10;09/12 HAN&#10;12/12 TPE"></textarea>
     <button id="save">Đăng lịch</button>
@@ -50,16 +52,17 @@ button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd);fon
 </div>
 
 <script type="module">
-import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,setDoc,deleteDoc,collection,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeApp} from "https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js";
+import {getFirestore,doc,setDoc,deleteDoc,collection,onSnapshot} from "https://www.gstatic.com/firebasejs/12.17.0/firebase-firestore.js";
+import {getAI,getGenerativeModel,GoogleAIBackend} from "https://www.gstatic.com/firebasejs/12.17.0/firebase-ai.js";
 
 // BƯỚC QUAN TRỌNG: dán firebaseConfig của bạn vào đây
 const firebaseConfig = {
-  apiKey: "AIzaSyCG1d7RZC6sol9WI-IJHPABjWw7-YvaOfI",
-  authDomain: "crew-layover.firebaseapp.com",
-  projectId: "crew-layover",
-  appId: "1:668581525225:web:a1d9dc4b870f89f0ade278"
+  apiKey: "DÁN_VÀO_ĐÂY",
+  authDomain: "DÁN_VÀO_ĐÂY",
+  projectId: "DÁN_VÀO_ĐÂY",
+  appId: "DÁN_VÀO_ĐÂY"
 };
 
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
@@ -126,6 +129,28 @@ onAuthStateChanged(auth, u => {
 });
 signInAnonymously(auth).catch(e => $("#le").textContent = e.code === "auth/operation-not-allowed" ? "Chưa bật đăng nhập Anonymous trong Firebase." : "Lỗi kết nối: " + e.code);
 $("#dt").onchange = renderWho;
+
+// Tên mô hình AI. Nếu báo "model not found", đổi theo tên ghi trong tài liệu Firebase AI Logic.
+const MODEL = "gemini-3.8-flash";
+const ai = getAI(app, {backend: new GoogleAIBackend()});
+const model = getGenerativeModel(ai, {model: MODEL, generationConfig: {responseMimeType: "application/json"}});
+const PROMPT = `This is a screenshot of an airline crew roster calendar. Reply with ONLY JSON: {"first":"YYYY-MM-DD","last":"YYYY-MM-DD","entries":[{"date":"YYYY-MM-DD","dest":"TPE"}]}. first and last are the first and last calendar dates visible in the image (the date number sits above its cell; greyed days belong to adjacent months; take year and month from the header such as 2026.DEC). Include only flight duty cells, whose text looks like JX716|TPE where the airport code after the bar is the arrival airport (IATA). Skip day-off and leave cells such as DO or ANL. If a flight cell shows no airport (text cut off), set dest to an empty string. Ignore employee numbers and names.`;
+const toB64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(f); });
+const ISO = /^\d{4}-\d\d-\d\d$/;
+$("#img").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  msg("Đang đọc ảnh…");
+  try {
+    const res = await model.generateContent([PROMPT, {inlineData: {data: await toB64(f), mimeType: f.type || "image/jpeg"}}]);
+    const r = JSON.parse(res.response.text());
+    const list = (r.entries || []).filter(x => ISO.test(x.date || "")).sort((a, b) => a.date < b.date ? -1 : 1);
+    if (ISO.test(r.first || "")) $("#from").value = r.first;
+    if (ISO.test(r.last || "")) $("#to").value = r.last;
+    $("#tx").value = list.map(x => x.date.slice(8) + "/" + x.date.slice(5, 7) + " " + (String(x.dest || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3) || "???")).join("\n");
+    const miss = list.filter(x => !x.dest).length;
+    msg("Đã đọc " + list.length + " chuyến bay." + (miss ? " Có " + miss + " dòng ??? cần bạn sửa thành mã sân bay." : "") + " Kiểm tra lại rồi bấm Đăng lịch.");
+  } catch (err) { msg("Không đọc được ảnh: " + (err.code || err.message)); }
+};
 
 $("#save").onclick = async () => {
   const name = $("#nm").value.trim(), base = ($("#bs").value.trim() || "HAN").toUpperCase();
