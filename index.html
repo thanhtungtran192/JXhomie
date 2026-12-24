@@ -59,10 +59,10 @@ import {getAI,getGenerativeModel,GoogleAIBackend} from "https://www.gstatic.com/
 
 // BƯỚC QUAN TRỌNG: dán firebaseConfig của bạn vào đây
 const firebaseConfig = {
-  apiKey: "AIzaSyCG1d7RZC6sol9WI-IJHPABjWw7-YvaOfI",
-  authDomain: "crew-layover.firebaseapp.com",
-  projectId: "crew-layover",
-  appId: "1:668581525225:web:a1d9dc4b870f89f0ade278"
+  apiKey: "DÁN_VÀO_ĐÂY",
+  authDomain: "DÁN_VÀO_ĐÂY",
+  projectId: "DÁN_VÀO_ĐÂY",
+  appId: "DÁN_VÀO_ĐÂY"
 };
 
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
@@ -73,6 +73,8 @@ let me = null, docs = [], unsub = null, filled = false;
 const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 $("#dt").value = iso(new Date());
 const msg = t => $("#st").textContent = t || "";
+addEventListener("error", e => msg("Lỗi trang: " + e.message));
+addEventListener("unhandledrejection", e => msg("Lỗi: " + ((e.reason && (e.reason.code || e.reason.message)) || "không rõ")));
 
 function loc(d, date) {
   if (!d.first || !d.last || date < d.first || date > d.last) return null;
@@ -164,14 +166,16 @@ $("#img").onchange = async e => {
 };
 
 $("#save").onclick = async () => {
+  msg("Đang đăng…");
+  if (!me) return msg("Chưa kết nối xong, đợi vài giây rồi thử lại.");
   const name = $("#nm").value.trim(), base = ($("#bs").value.trim() || "HAN").toUpperCase();
   const first = $("#from").value, last = $("#to").value;
   if (!name || !first || !last) return msg("Nhập tên và khoảng ngày của lịch.");
   const entries = parse($("#tx").value, first);
   try {
-    await setDoc(doc(db, "schedules", me.uid), {name, base, first, last, entries, updated: Date.now()});
+    await Promise.race([setDoc(doc(db, "schedules", me.uid), {name, base, first, last, entries, updated: Date.now()}), new Promise((_, no) => setTimeout(() => no({code: "timeout"}), 10000))]);
     msg("Đã đăng " + entries.length + " chuyến bay.");
-  } catch (e) { msg("Không đăng được: " + e.code); }
+  } catch (e) { msg(e.code === "timeout" ? "Quá 10 giây không có phản hồi từ cơ sở dữ liệu. Kiểm tra mạng, và Firestore Database đã được tạo chưa." : "Không đăng được: " + (e.code || e.message)); }
 };
 $("#del").onclick = async () => {
   if (!confirm("Xóa lịch đã đăng của bạn?")) return;
