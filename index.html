@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crew Layover</title>
+<style>
+:root{--bg:#f7f6f3;--fg:#1d2430;--mut:#6b7280;--card:#fff;--bd:#e3e1dc;--acc:#8a5a3c}
+@media(prefers-color-scheme:dark){:root{--bg:#15181d;--fg:#eceae6;--mut:#9aa1ac;--card:#1f242b;--bd:#323943;--acc:#d29a75}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:560px;padding:16px;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}
+input,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+button{display:block;width:100%;padding:12px;margin-top:10px;border:0;border-radius:10px;background:var(--acc);color:#fff;font:inherit;font-weight:600}
+button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd);font-weight:400}
+.city{font-weight:700;font-size:18px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{border:1px solid var(--bd);border-radius:99px;padding:3px 10px;font-size:14px}
+.chip.me{border-color:var(--acc);color:var(--acc)}
+.msg{font-size:14px;color:var(--mut);margin:8px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>✈️ Crew Layover</h1>
+
+<div id="login" class="card">
+  <p class="msg">Đăng nhập để xem và đăng lịch.</p>
+  <button id="gin">Đăng nhập bằng Google</button>
+</div>
+
+<div id="app" hidden>
+  <div class="card">
+    <label for="dt">Xem ngày</label><input type="date" id="dt">
+  </div>
+  <div id="who"></div>
+
+  <div class="card">
+    <div class="city">Lịch của tôi</div>
+    <label for="nm">Tên hiển thị</label><input id="nm" maxlength="30">
+    <label for="bs">Base (mã sân bay)</label><input id="bs" maxlength="3" value="HAN">
+    <label for="from">Lịch bắt đầu từ ngày</label><input type="date" id="from">
+    <label for="to">Đến ngày</label><input type="date" id="to">
+    <label for="tx">Mỗi dòng một chuyến: ngày/tháng và sân bay đến</label>
+    <textarea id="tx" rows="6" placeholder="08/12 TPE&#10;09/12 HAN&#10;12/12 TPE"></textarea>
+    <button id="save">Đăng lịch</button>
+    <button id="del" class="sec">Xóa lịch của tôi</button>
+    <div id="st" class="msg"></div>
+  </div>
+  <button id="out" class="sec">Đăng xuất</button>
+</div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,setDoc,deleteDoc,collection,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// BƯỚC QUAN TRỌNG: dán firebaseConfig của bạn vào đây
+const firebaseConfig = {
+  apiKey: "DÁN_VÀO_ĐÂY",
+  authDomain: "DÁN_VÀO_ĐÂY",
+  projectId: "DÁN_VÀO_ĐÂY",
+  appId: "DÁN_VÀO_ĐÂY"
+};
+
+const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
+const $ = s => document.querySelector(s);
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+let me = null, docs = [], unsub = null, filled = false;
+
+const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+$("#dt").value = iso(new Date());
+const msg = t => $("#st").textContent = t || "";
+
+function loc(d, date) {
+  if (!d.first || !d.last || date < d.first || date > d.last) return null;
+  let c = d.base || "HAN";
+  for (const e of d.entries || []) if (e.d <= date && e.dest) c = e.dest;
+  return c;
+}
+
+function renderWho() {
+  const box = $("#who"); box.textContent = "";
+  const date = $("#dt").value, by = {};
+  for (const d of docs) {
+    const c = loc(d, date);
+    if (c && c !== (d.base || "HAN")) (by[c] = by[c] || []).push(d);
+  }
+  const keys = Object.keys(by).sort();
+  if (!keys.length) { const c = el("div", "card"); c.append(el("div", "msg", "Chưa có ai nghỉ ở thành phố khác vào ngày này.")); box.append(c); return; }
+  for (const k of keys) {
+    const c = el("div", "card"); c.append(el("div", "city", k + " · " + by[k].length + " người"));
+    const ch = el("div", "chips");
+    for (const d of by[k]) ch.append(el("span", "chip" + (d.id === me.uid ? " me" : ""), d.name || "Ẩn danh"));
+    c.append(ch); box.append(c);
+  }
+}
+
+function listen() {
+  if (unsub) return;
+  unsub = onSnapshot(collection(db, "schedules"), s => {
+    docs = s.docs.map(x => ({id: x.id, ...x.data()}));
+    const m = docs.find(d => d.id === me.uid);
+    if (m && !filled) {
+      filled = true; $("#nm").value = m.name || ""; $("#bs").value = m.base || "HAN";
+      $("#from").value = m.first || ""; $("#to").value = m.last || "";
+      $("#tx").value = (m.entries || []).map(e => e.d.slice(8) + "/" + e.d.slice(5, 7) + " " + e.dest).join("\n");
+    }
+    renderWho();
+  }, e => msg("Lỗi tải dữ liệu: " + e.code));
+}
+
+function parse(text, first) {
+  const y0 = +first.slice(0, 4), m0 = +first.slice(5, 7), out = [];
+  for (const line of text.split("\n")) {
+    const m = line.match(/(\d{1,2})\/(\d{1,2})\s+([A-Za-z]{3})/);
+    if (!m) continue;
+    const day = +m[1], mon = +m[2], y = mon < m0 ? y0 + 1 : y0;
+    out.push({d: y + "-" + String(mon).padStart(2, "0") + "-" + String(day).padStart(2, "0"), dest: m[3].toUpperCase()});
+  }
+  return out.sort((a, b) => a.d < b.d ? -1 : 1);
+}
+
+onAuthStateChanged(auth, u => {
+  me = u; $("#login").hidden = !!u; $("#app").hidden = !u;
+  if (u) listen(); else { if (unsub) unsub(); unsub = null; filled = false; docs = []; }
+});
+$("#gin").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => alert("Đăng nhập lỗi: " + e.code));
+$("#out").onclick = () => signOut(auth);
+$("#dt").onchange = renderWho;
+
+$("#save").onclick = async () => {
+  const name = $("#nm").value.trim(), base = ($("#bs").value.trim() || "HAN").toUpperCase();
+  const first = $("#from").value, last = $("#to").value;
+  if (!name || !first || !last) return msg("Nhập tên và khoảng ngày của lịch.");
+  const entries = parse($("#tx").value, first);
+  try {
+    await setDoc(doc(db, "schedules", me.uid), {name, base, first, last, entries, updated: Date.now()});
+    msg("Đã đăng " + entries.length + " chuyến bay.");
+  } catch (e) { msg("Không đăng được: " + e.code); }
+};
+$("#del").onclick = async () => {
+  if (!confirm("Xóa lịch đã đăng của bạn?")) return;
+  try { await deleteDoc(doc(db, "schedules", me.uid)); filled = false; msg("Đã xóa."); } catch (e) { msg("Không xóa được: " + e.code); }
+};
+</script>
+</body>
+</html>
